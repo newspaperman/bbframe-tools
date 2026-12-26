@@ -30,7 +30,7 @@ using namespace std;
 
 istream* inbuf;
 ostream* outbuf;
-char indata[8100];
+char indata[8256];
 int active=0;
 unsigned char** fragmentor;
 unsigned int fragmentorLength[256];
@@ -79,8 +79,10 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 			unsigned int fragID=0;
 			//START=1 STOP=0
 			if((payload[0]&0xC0)==0x80) {
+				if(gseLength < 3) return true;
 				fragID=payload[2];
 				unsigned int length=(payload[3]<<8) | payload[4];
+				if(gseLength - 3 > length) return true;
 				if(fragmentor[fragID]!=0)
 					delete []fragmentor[fragID];
 				fragmentor[fragID]=new unsigned char[length+2];
@@ -94,17 +96,21 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 			}
 			//START=0 STOP=0
 			else if((payload[0]&0xC0)==0x00) {
+				if(gseLength < 1) return true;
 				fragID=payload[2];
 				if(fragmentor[fragID]==0)
 					return true;
+				if(fragmentorPos[fragID] + (gseLength - 1) > fragmentorLength[fragID]) return true;
 				memcpy(&fragmentor[fragID][fragmentorPos[fragID]], &payload[3], gseLength-1);
 				fragmentorPos[fragID]+=gseLength-1;
 			}
 			//START=0 STOP=1
 			else if((payload[0]&0xC0)==0x40) {
+				if(gseLength < 5) return true;
 				fragID=payload[2];
 				if(fragmentor[fragID]==0)
 					return true;
+				if(fragmentorPos[fragID] + (gseLength - 5) > fragmentorLength[fragID]) return true;
 				memcpy(&fragmentor[fragID][fragmentorPos[fragID]], &payload[3], gseLength-5);
 				fragmentorPos[fragID]+=gseLength-1;
 				processBBframe(fragmentor[fragID],fragmentorLength[fragID]);
@@ -114,6 +120,7 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 			}
 			//START=1 STOP=1
 			else if((payload[0]&0xC0)==0xC0) {
+				if(gseLength < 2) return true;
 				if(payload[offset+2]==0x00 && payload[offset+3]==0x04) {
 					//LABEL
 					if((payload[0]&0x30)==0x01) {
@@ -124,6 +131,7 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 					}
 					//fprintf(stderr, "Start of 00 04 packet:%02x %02x %02x %02x %02x\n",payload[6], payload[7], payload[8], payload[9], payload[10]);
 					if(payload[6]&0x80) {
+						if(offset + 0x15 + 12 > gseLength + 2) return true;
 						offset+=3;
 						offset += 2;
 						offset += 0x10;
@@ -151,6 +159,7 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 					else if((payload[0]&0x30)==0x00) {
 						offset += 6;
 					}
+					if(offset + 0x12 + 12 > gseLength + 2) return true;
 					offset += 2;
 					offset += 0x10;
 					if(isSelected(&payload[offset])) {
@@ -165,12 +174,14 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 					else if((payload[0]&0x30)==0x00) {
 						offset += 6;
 					}
+					if(offset + 0x10 + 12 > gseLength + 2) return true;
 					offset += 0x10;
 					if(isSelected(&payload[offset])) {
 						offset+=0x10;
 					}
 					else return true;
 				}	
+				if(offset > gseLength + 2) return true;
 				outbuf->write((char*)&payload[offset],gseLength + 2 -offset);
 				return true;
 			}	
