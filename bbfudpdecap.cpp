@@ -15,16 +15,9 @@ bool has_mis=false;
 
 unsigned char src_ip[4];
 unsigned char dst_ip[4];
-unsigned char src_port[4];
-unsigned char dst_port[4];
+unsigned char src_port[2];
+unsigned char dst_port[2];
 unsigned char mis;
-
-static
-void write_file(void *privData, void *etiData, int etiLen)
-{
-    FILE *fh = (FILE *) privData;
-    fwrite(etiData, 1, etiLen, fh);
-}
 
 using namespace std;
 
@@ -201,7 +194,6 @@ int main(int argc, char** argv) {
 	   }
 
            while (1) {
-               int this_option_optind = optind ? optind : 1;
                int option_index = 0;
                static struct option long_options[] = {
                    {"src-ip", required_argument,     0,  0 },
@@ -335,5 +327,11 @@ int main(int argc, char** argv) {
 		}	
 		if(inbuf->fail()) break;
 	}
+	for(int i=0; i<256; i++)
+	{
+		if(fragmentor[i]!=0)
+			delete []fragmentor[i];
+	}
+	delete []fragmentor;
 	return 0;
 }
