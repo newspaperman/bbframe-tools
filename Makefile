@@ -1,17 +1,19 @@
-CC = g++
+CXX ?= g++
+CXXFLAGS ?= -O2 -Wall -Wextra
+PREFIX ?= /usr/local
 
-.PHONY: clean all
+.PHONY: clean all install
 all : pts2bbf bbfudpdecap
 
 bbfudpdecap: bbfudpdecap.cpp
-	$(CC) -o $@ $<
+	$(CXX) $(CXXFLAGS) -o $@ $<
 
 pts2bbf: pts2bbf.cpp
-	$(CC) -o $@ $<
+	$(CXX) $(CXXFLAGS) -o $@ $<
 
 clean:
 	rm -f pts2bbf bbfudpdecap
 
-install:
-	install -Dm755 pts2bbf /usr/local/bin/pts2bbf
-	install -Dm755 bbfudpdecap /usr/local/bin/bbfudpdecap
+install: all
+	install -Dm755 pts2bbf $(DESTDIR)$(PREFIX)/bin/pts2bbf
+	install -Dm755 bbfudpdecap $(DESTDIR)$(PREFIX)/bin/bbfudpdecap
