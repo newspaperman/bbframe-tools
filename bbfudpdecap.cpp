@@ -265,6 +265,11 @@ int main(int argc, char** argv) {
 			   has_mis=true;
 			   mis=(unsigned char) strtol(optarg,NULL,10);
 		   }
+		   else if(option_index==5) //help
+		   {
+			   fprintf(stderr, "Usage: %s [-src-ip x.x.x.x] [-src-port xxxx] [-dst-ip x.x.x.x] [-dst-port xxxx] [-mis xxxx]\n",argv[0]);
+			   exit(0);
+		   }
 
                    break;
 
@@ -283,7 +288,6 @@ int main(int argc, char** argv) {
                fprintf(stderr,"\n");
 	       exit(1);
            }
-	unsigned char active=0;
 	inbuf=&cin;
 	outbuf=&cout;
 	struct layer3 * mylayer=(struct layer3*) indata;
@@ -294,8 +298,9 @@ int main(int argc, char** argv) {
 	}
 	while(1)
 	{
-		if(inbuf->peek() == 0xb8) break;
+		if(inbuf->peek() == EOF || inbuf->peek() == 0xb8) break;
 		inbuf->read(indata,1);
+		if(inbuf->fail()) break;
 
 	}
 	while(1)
@@ -321,7 +326,7 @@ int main(int argc, char** argv) {
 		if(has_mis && (mylayer->header.MaType2 != mis)) continue;
 		//fprintf(stderr, "GSE Header:%x %x %x\n",mylayer->payload[0],mylayer->payload[1],mylayer->payload[2]);
 		int pos=0;
-		while(pos<bblength - 4) { //last 4 bytes contain crc32
+		while(bblength > 4 && pos < (int)(bblength - 4)) { //last 4 bytes contain crc32
 			unsigned int gseLength=((mylayer->payload[pos]&0x0f)<<8) | (mylayer->payload[pos+1]);
 			if((mylayer->payload[pos]&0xf0)==0) break;
 			if(gseLength+2>bblength-pos) break;
