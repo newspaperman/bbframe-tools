@@ -30,10 +30,14 @@ int main(int argc, char** argv) {
 				continue;
 
 			}
-			if((packets[i+8]&0xff)==0xb8) { //START INDICATOR
-				outbuf->write(&packets[i+8],(unsigned char) packets[i+7]);
-			} else {
-				outbuf->write(&packets[i+9],(unsigned char) packets[i+7] -1);
+			unsigned char len = (unsigned char) packets[i+7];
+			if(len > 180) {
+				continue;
+			}
+			if(((packets[i+8]&0xff)==0xb8)) { //START INDICATOR
+				outbuf->write(&packets[i+8], len);
+			} else if(len > 0) {
+				outbuf->write(&packets[i+9], len - 1);
 			}
 		}
 	}
