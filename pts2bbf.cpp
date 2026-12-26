@@ -16,9 +16,11 @@ int main(int argc, char** argv) {
 	char* packets= new char[size*188];
 	while(1) {
 		inbuf->read(packets,size * 188);
-		if(inbuf->fail()) break;
+		std::streamsize bytes_read = inbuf->gcount();
+		std::streamsize valid_bytes = bytes_read - (bytes_read % 188);
+		if(valid_bytes == 0) break;
 		unsigned char *p;
-		for(int i=0; i<size*188;i+=188) {
+		for(int i=0; i<valid_bytes;i+=188) {
 			int pid=(unsigned char)(packets[i+1]);
 			pid&=0x01F;
 			pid<<=8;
