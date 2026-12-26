@@ -15,22 +15,15 @@ bool has_mis=false;
 
 unsigned char src_ip[4];
 unsigned char dst_ip[4];
-unsigned char src_port[4];
-unsigned char dst_port[4];
+unsigned char src_port[2];
+unsigned char dst_port[2];
 unsigned char mis;
-
-static
-void write_file(void *privData, void *etiData, int etiLen)
-{
-    FILE *fh = (FILE *) privData;
-    fwrite(etiData, 1, etiLen, fh);
-}
 
 using namespace std;
 
 istream* inbuf;
 ostream* outbuf;
-char indata[8100];
+char indata[8256];
 int active=0;
 unsigned char** fragmentor;
 unsigned int fragmentorLength[256];
@@ -79,8 +72,10 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 			unsigned int fragID=0;
 			//START=1 STOP=0
 			if((payload[0]&0xC0)==0x80) {
+				if(gseLength < 3) return true;
 				fragID=payload[2];
 				unsigned int length=(payload[3]<<8) | payload[4];
+				if(gseLength - 3 > length) return true;
 				if(fragmentor[fragID]!=0)
 					delete []fragmentor[fragID];
 				fragmentor[fragID]=new unsigned char[length+2];
@@ -94,17 +89,21 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 			}
 			//START=0 STOP=0
 			else if((payload[0]&0xC0)==0x00) {
+				if(gseLength < 1) return true;
 				fragID=payload[2];
 				if(fragmentor[fragID]==0)
 					return true;
+				if(fragmentorPos[fragID] + (gseLength - 1) > fragmentorLength[fragID]) return true;
 				memcpy(&fragmentor[fragID][fragmentorPos[fragID]], &payload[3], gseLength-1);
 				fragmentorPos[fragID]+=gseLength-1;
 			}
 			//START=0 STOP=1
 			else if((payload[0]&0xC0)==0x40) {
+				if(gseLength < 5) return true;
 				fragID=payload[2];
 				if(fragmentor[fragID]==0)
 					return true;
+				if(fragmentorPos[fragID] + (gseLength - 5) > fragmentorLength[fragID]) return true;
 				memcpy(&fragmentor[fragID][fragmentorPos[fragID]], &payload[3], gseLength-5);
 				fragmentorPos[fragID]+=gseLength-1;
 				processBBframe(fragmentor[fragID],fragmentorLength[fragID]);
@@ -114,6 +113,7 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 			}
 			//START=1 STOP=1
 			else if((payload[0]&0xC0)==0xC0) {
+				if(gseLength < 2) return true;
 				if(payload[offset+2]==0x00 && payload[offset+3]==0x04) {
 					//LABEL
 					if((payload[0]&0x30)==0x01) {
@@ -124,6 +124,7 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 					}
 					//fprintf(stderr, "Start of 00 04 packet:%02x %02x %02x %02x %02x\n",payload[6], payload[7], payload[8], payload[9], payload[10]);
 					if(payload[6]&0x80) {
+						if(offset + 0x15 + 12 > gseLength + 2) return true;
 						offset+=3;
 						offset += 2;
 						offset += 0x10;
@@ -151,6 +152,7 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 					else if((payload[0]&0x30)==0x00) {
 						offset += 6;
 					}
+					if(offset + 0x12 + 12 > gseLength + 2) return true;
 					offset += 2;
 					offset += 0x10;
 					if(isSelected(&payload[offset])) {
@@ -165,12 +167,14 @@ bool processBBframe(unsigned char* payload, unsigned int gseLength)
 					else if((payload[0]&0x30)==0x00) {
 						offset += 6;
 					}
+					if(offset + 0x10 + 12 > gseLength + 2) return true;
 					offset += 0x10;
 					if(isSelected(&payload[offset])) {
 						offset+=0x10;
 					}
 					else return true;
 				}	
+				if(offset > gseLength + 2) return true;
 				outbuf->write((char*)&payload[offset],gseLength + 2 -offset);
 				return true;
 			}	
@@ -190,7 +194,6 @@ int main(int argc, char** argv) {
 	   }
 
            while (1) {
-               int this_option_optind = optind ? optind : 1;
                int option_index = 0;
                static struct option long_options[] = {
                    {"src-ip", required_argument,     0,  0 },
@@ -254,6 +257,11 @@ int main(int argc, char** argv) {
 			   has_mis=true;
 			   mis=(unsigned char) strtol(optarg,NULL,10);
 		   }
+		   else if(option_index==5) //help
+		   {
+			   fprintf(stderr, "Usage: %s [-src-ip x.x.x.x] [-src-port xxxx] [-dst-ip x.x.x.x] [-dst-port xxxx] [-mis xxxx]\n",argv[0]);
+			   exit(0);
+		   }
 
                    break;
 
@@ -272,7 +280,6 @@ int main(int argc, char** argv) {
                fprintf(stderr,"\n");
 	       exit(1);
            }
-	unsigned char active=0;
 	inbuf=&cin;
 	outbuf=&cout;
 	struct layer3 * mylayer=(struct layer3*) indata;
@@ -283,8 +290,9 @@ int main(int argc, char** argv) {
 	}
 	while(1)
 	{
-		if(inbuf->peek() == 0xb8) break;
+		if(inbuf->peek() == EOF || inbuf->peek() == 0xb8) break;
 		inbuf->read(indata,1);
+		if(inbuf->fail()) break;
 
 	}
 	while(1)
@@ -310,7 +318,7 @@ int main(int argc, char** argv) {
 		if(has_mis && (mylayer->header.MaType2 != mis)) continue;
 		//fprintf(stderr, "GSE Header:%x %x %x\n",mylayer->payload[0],mylayer->payload[1],mylayer->payload[2]);
 		int pos=0;
-		while(pos<bblength - 4) { //last 4 bytes contain crc32
+		while(bblength > 4 && pos < (int)(bblength - 4)) { //last 4 bytes contain crc32
 			unsigned int gseLength=((mylayer->payload[pos]&0x0f)<<8) | (mylayer->payload[pos+1]);
 			if((mylayer->payload[pos]&0xf0)==0) break;
 			if(gseLength+2>bblength-pos) break;
@@ -319,5 +327,11 @@ int main(int argc, char** argv) {
 		}	
 		if(inbuf->fail()) break;
 	}
+	for(int i=0; i<256; i++)
+	{
+		if(fragmentor[i]!=0)
+			delete []fragmentor[i];
+	}
+	delete []fragmentor;
 	return 0;
 }
