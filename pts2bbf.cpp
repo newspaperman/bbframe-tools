@@ -1,7 +1,4 @@
 #include<iostream>
-#include<fstream>
-#include<string.h>
-#include<stdlib.h>
 
 // using namespace std;   // fixes https://github.com/newspaperman/bbframe-tools/issues/4
 
@@ -9,7 +6,7 @@ std::istream* inbuf;
 std::ostream* outbuf;
 int size;
 
-int main(int argc, char** argv) {
+int main() {
 	inbuf = &std::cin;
 	outbuf = &std::cout;
 	size=200;
@@ -19,7 +16,6 @@ int main(int argc, char** argv) {
 		std::streamsize bytes_read = inbuf->gcount();
 		std::streamsize valid_bytes = bytes_read - (bytes_read % 188);
 		if(valid_bytes == 0) break;
-		unsigned char *p;
 		for(int i=0; i<valid_bytes;i+=188) {
 			int pid=(unsigned char)(packets[i+1]);
 			pid&=0x01F;
@@ -41,5 +37,6 @@ int main(int argc, char** argv) {
 			}
 		}
 	}
+	delete[] packets;
 	return 0;
 }
